@@ -5,19 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>手势交互 3D 粒子系统 · Three.js + MediaPipe</title>
   <meta name="description" content="基于 Three.js 与 MediaPipe Hands 的实时手势交互 3D 粒子系统，支持心形、花朵、土星、佛像、烟花预设、颜色调节、Bloom 和 GLB 模型导入。" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='18' fill='%23f6df86'/%3E%3Ccircle cx='32' cy='32' r='28' fill='none' stroke='%23f6df86' stroke-opacity='.35' stroke-width='4'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='18' fill='%235fa8e6'/%3E%3Ccircle cx='32' cy='32' r='28' fill='none' stroke='%235fa8e6' stroke-opacity='.35' stroke-width='4'/%3E%3C/svg%3E" />
   <style>
     :root {
-      --bg: #050b18;
-      --panel: rgba(18, 21, 19, .82);
-      --panel-border: rgba(103, 232, 249, .22);
-      --text: #f4f1e8;
-      --muted: #a9aaa2;
-      --accent: #67e8f9;
-      --accent-2: #818cf8;
-      --ok: #7ee2a8;
-      --warn: #38bdf8;
-      --danger: #fb7185;
+      --bg: #040914;
+      --bg-2: #071426;
+      --panel: rgba(7, 20, 38, .82);
+      --panel-border: rgba(116, 168, 232, .18);
+      --text: #dbe7fb;
+      --muted: #8298b8;
+      --accent: #5fb8e8;
+      --accent-2: #4f8fe0;
+      --ok: #6fb7e6;
+      --warn: #5fb8e8;
+      --danger: #e08a9a;
       --radius: 18px;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-right: env(safe-area-inset-right, 0px);
@@ -29,9 +30,10 @@
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       background:
-        radial-gradient(circle at 50% 42%, rgba(103, 232, 249, .08), transparent 34%),
-        radial-gradient(circle at 80% 15%, rgba(129, 140, 248, .08), transparent 30%),
-        #050b18;
+        radial-gradient(circle at 50% 40%, rgba(47, 111, 216, .10), transparent 36%),
+        radial-gradient(circle at 82% 12%, rgba(30, 64, 140, .12), transparent 32%),
+        radial-gradient(circle at 12% 88%, rgba(14, 116, 144, .07), transparent 34%),
+        #040914;
     }
     #scene { position: fixed; inset: 0; }
     #scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
@@ -57,65 +59,76 @@
       bottom: calc(18px + var(--safe-bottom));
       width: 330px; max-height: none;
       overflow-y: auto; padding: 18px; border: 1px solid var(--panel-border); border-radius: var(--radius);
-      background: var(--panel); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
-      box-shadow: 0 24px 80px rgba(0,0,0,.42);
+      background: var(--panel); backdrop-filter: blur(20px) saturate(1.15); -webkit-backdrop-filter: blur(20px) saturate(1.15);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, .5);
       overscroll-behavior: contain;
     }
     .panel::-webkit-scrollbar { width: 7px; }
-    .panel::-webkit-scrollbar-thumb { background: rgba(103,232,249,.25); border-radius: 99px; }
-    .panel h2 { margin: 0 0 14px; font-size: 16px; letter-spacing: .01em; }
-    .section { padding: 14px 0; border-top: 1px solid rgba(255,255,255,.08); }
+    .panel::-webkit-scrollbar-thumb { background: rgba(95,184,232,.22); border-radius: 99px; }
+    .panel h2 { margin: 0 0 14px; font-size: 16px; letter-spacing: .01em; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .panel-close { display:none; appearance:none; border:1px solid rgba(120,170,230,.2); background:rgba(120,170,230,.08); color:var(--muted); width:40px; height:40px; border-radius:12px; font-size:18px; line-height:1; cursor:pointer; }
+    .section { padding: 14px 0; border-top: 1px solid rgba(140,180,235,.09); }
     .section:first-of-type { border-top: 0; padding-top: 0; }
-    .section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 13px; font-weight: 700; color: #e6f1ff; }
+    .section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 13px; font-weight: 700; color: #d7e6fb; }
     .section-title small { color: var(--muted); font-weight: 500; font-size: 11px; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .grid.two { grid-template-columns: repeat(2, 1fr); }
     button, .file-label {
-      appearance: none; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.055); color: var(--text);
+      appearance: none; border: 1px solid rgba(130, 175, 235, .18); background: rgba(20, 42, 74, .42); color: var(--text);
       border-radius: 12px; padding: 11px 9px; min-height: 44px; font-size: 12px; line-height: 1.2; cursor: pointer; transition: .16s ease;
       user-select: none;
     }
-    button:hover, .file-label:hover { border-color: rgba(103,232,249,.55); background: rgba(103,232,249,.1); transform: translateY(-1px); }
-    button.active { border-color: var(--accent); background: rgba(103,232,249,.18); color: #e0f2fe; box-shadow: inset 0 0 0 1px rgba(103,232,249,.18); }
-    button.primary { background: linear-gradient(135deg, #67e8f9, #4f46e5); border-color: transparent; color: #04101f; font-weight: 800; }
-    button.primary:hover { filter: brightness(1.06); }
-    button.danger { color: #fecdd3; }
+    button:hover, .file-label:hover { border-color: rgba(95,184,232,.5); background: rgba(56, 130, 200, .22); transform: translateY(-1px); }
+    button.active { border-color: rgba(95,184,232,.75); background: rgba(56, 130, 200, .3); color: #e4f1ff; box-shadow: inset 0 0 0 1px rgba(95,184,232,.18); }
+    button.primary { background: linear-gradient(135deg, #2f7fe0, #1f9ec9); border-color: rgba(120,200,240,.25); color: #04101f; font-weight: 800; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.danger { color: #f0b6c0; border-color: rgba(224,138,154,.28); background: rgba(150,58,78,.16); }
     .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
     .row label { flex: 0 0 74px; color: var(--muted); font-size: 12px; }
-    .row output { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; font-size: 12px; }
-    input[type="range"] { width: 100%; height: 44px; accent-color: var(--accent); cursor: pointer; touch-action: pan-y; }
-    input[type="color"] { width: 42px; height: 32px; padding: 2px; border: 1px solid rgba(255,255,255,.16); border-radius: 10px; background: rgba(255,255,255,.06); cursor: pointer; }
-    .color-row { display: flex; align-items: center; gap: 10px; }
+    .row output { margin-left: auto; color: #8fcdf0; font-variant-numeric: tabular-nums; font-size: 12px; }
+    input[type="range"] { width: 100%; height: 44px; accent-color: #3f8fd6; cursor: pointer; touch-action: pan-y; }
+    input[type="color"] { width: 42px; height: 32px; padding: 2px; border: 1px solid rgba(130,175,235,.24); border-radius: 10px; background: rgba(12,28,52,.7); cursor: pointer; }
+    .color-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .color-row .color-name { font-size: 12px; color: var(--muted); }
+    .palette-note { font-size: 11px; line-height: 1.55; color: #8fb4dd; margin: 8px 0 0; }
+    .swatch-row { display: flex; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
+    .swatch-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 7px 12px; border-radius: 999px; font-size: 11px; }
+    .swatch-dots { display: inline-flex; }
+    .swatch-dots i { width: 12px; height: 12px; border-radius: 50%; display:block; border:1px solid rgba(255,255,255,.18); }
+    .swatch-dots i + i { margin-left: -4px; }
     .switch { position: relative; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 12px; color: var(--muted); }
     .switch input { position: absolute; opacity: 0; pointer-events: none; }
-    .switch .track { width: 38px; height: 22px; border-radius: 999px; background: rgba(255,255,255,.14); transition: .18s; }
-    .switch .track::after { content: ""; display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: #fff; transition: .18s; }
-    .switch input:checked + .track { background: var(--accent); }
+    .switch .track { width: 38px; height: 22px; border-radius: 999px; background: rgba(130,165,210,.22); transition: .18s; }
+    .switch .track::after { content: ""; display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: #dcecff; transition: .18s; }
+    .switch input:checked + .track { background: #2f7fe0; }
     .switch input:checked + .track::after { transform: translateX(16px); background: #04101f; }
     .file-label { display: block; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     input[type="file"] { display: none; }
-    .status-card { margin-top: 10px; padding: 11px 12px; border-radius: 13px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.08); font-size: 12px; line-height: 1.55; }
+    .status-card { margin-top: 10px; padding: 11px 12px; border-radius: 13px; background: rgba(16, 34, 62, .5); border: 1px solid rgba(116,168,232,.12); font-size: 12px; line-height: 1.55; }
     .status-line { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); }
-    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #777; margin-right: 6px; box-shadow: 0 0 0 3px rgba(119,119,119,.12); }
-    .status-dot.live { background: var(--ok); box-shadow: 0 0 0 3px rgba(126,226,168,.14); }
-    .status-dot.error { background: var(--danger); box-shadow: 0 0 0 3px rgba(251,113,133,.14); }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #51647f; margin-right: 6px; box-shadow: 0 0 0 3px rgba(81,100,127,.12); }
+    .status-dot.live { background: #5fb8e8; box-shadow: 0 0 0 3px rgba(95,184,232,.16), 0 0 8px rgba(95,184,232,.55); }
+    .status-dot.error { background: #e08a9a; box-shadow: 0 0 0 3px rgba(224,138,154,.14); }
     .hint { color: var(--muted); font-size: 11px; line-height: 1.65; margin: 9px 0 0; }
-    .privacy { color: #858a82; font-size: 11px; line-height: 1.6; margin-top: 10px; }
+    .privacy { color: #6f84a4; font-size: 11px; line-height: 1.6; margin-top: 10px; }
+    .settings-guide { display:none; margin-top:10px; padding:11px 12px; border-radius:12px; background:rgba(16,34,62,.55); border:1px solid rgba(116,168,232,.16); font-size:11px; line-height:1.7; color:#a9c2e2; }
+    .settings-guide.show { display:block; }
+    .settings-guide ol { margin:6px 0 0; padding-left:18px; }
+    .ghost-link { appearance:none; background:none; border:0; padding:6px 2px; min-height:44px; color:#8fcdf0; font-size:12px; text-decoration:underline; cursor:pointer; }
 
     #cameraPreview {
       position: fixed; z-index: 15;
       left: calc(18px + var(--safe-left));
       bottom: calc(18px + var(--safe-bottom));
       width: 176px; aspect-ratio: 4/3; object-fit: cover;
-      border-radius: 14px; border: 1px solid rgba(103,232,249,.28); box-shadow: 0 18px 50px rgba(0,0,0,.42);
+      border-radius: 14px; border: 1px solid rgba(95,184,232,.28); box-shadow: 0 18px 50px rgba(0,0,0,.5);
       transform: scaleX(-1); opacity: 0; pointer-events: none; transition: opacity .2s; background: #071426;
     }
     #cameraPreview.active { opacity: 1; }
     .camera-error {
       display: none; margin-top: 10px; padding: 10px 11px; border-radius: 12px;
-      border: 1px solid rgba(251,113,133,.3); background: rgba(251,113,133,.1);
-      color: #fecdd3; font-size: 11px; line-height: 1.55;
+      border: 1px solid rgba(224,138,154,.3); background: rgba(150,58,78,.12);
+      color: #efc3cb; font-size: 11px; line-height: 1.55;
     }
     .camera-error.show { display: block; }
 
@@ -124,16 +137,16 @@
       bottom: calc(28px + var(--safe-bottom));
       transform: translate(-50%, 18px);
       max-width: min(560px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 13px;
-      background: rgba(20,22,19,.92); border: 1px solid rgba(103,232,249,.32); color: #e0f2fe;
-      font-size: 13px; line-height: 1.55; opacity: 0; pointer-events: none; transition: .22s; box-shadow: 0 18px 60px rgba(0,0,0,.45);
+      background: rgba(7, 20, 38, .95); border: 1px solid rgba(95,184,232,.3); color: #dcecff;
+      font-size: 13px; line-height: 1.55; opacity: 0; pointer-events: none; transition: .22s; box-shadow: 0 18px 60px rgba(0,0,0,.55);
     }
     #toast.show { opacity: 1; transform: translate(-50%, 0); }
     #loading {
-      position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #050b18;
+      position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #040914;
       transition: opacity .45s; text-align: center; padding: 24px;
     }
     #loading.hide { opacity: 0; pointer-events: none; }
-    .spinner { width: 42px; height: 42px; margin: 0 auto 16px; border-radius: 50%; border: 3px solid rgba(103,232,249,.2); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+    .spinner { width: 42px; height: 42px; margin: 0 auto 16px; border-radius: 50%; border: 3px solid rgba(95,184,232,.18); border-top-color: #5fb8e8; animation: spin 1s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
     @media (max-width: 820px), (pointer: coarse) {
@@ -150,11 +163,17 @@
         left: calc(10px + var(--safe-left));
         right: calc(10px + var(--safe-right));
         top: auto;
-        bottom: calc(10px + var(--safe-bottom));
+        bottom: calc(88px + var(--safe-bottom));
         width: auto;
-        max-height: 54vh;
+        max-height: 46vh;
         padding: 14px;
+        transform: translateY(calc(100% + 24px));
+        opacity: 0;
+        pointer-events: none;
+        transition: transform .24s ease, opacity .24s ease;
       }
+      body.console-open .panel { transform: none; opacity: 1; pointer-events: auto; }
+      .panel-close { display: inline-flex; align-items: center; justify-content: center; }
       .grid { grid-template-columns: repeat(3, 1fr); }
       .grid.two { grid-template-columns: repeat(2, 1fr); }
       button, .file-label { min-height: 46px; }
@@ -173,7 +192,7 @@
            (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
       .panel {
         top: calc(54px + var(--safe-top));
-        bottom: calc(8px + var(--safe-bottom));
+        bottom: calc(82px + var(--safe-bottom));
         left: auto;
         right: calc(8px + var(--safe-right));
         width: min(360px, 47vw);
@@ -182,15 +201,110 @@
       #cameraPreview {
         top: auto;
         left: calc(10px + var(--safe-left));
-        bottom: calc(10px + var(--safe-bottom));
+        bottom: calc(84px + var(--safe-bottom));
         right: auto;
         width: min(27vw, 210px);
       }
-      #toast { bottom: calc(12px + var(--safe-bottom)); }
+      #toast { bottom: calc(84px + var(--safe-bottom)); }
+    }
+
+    /* ===== P0 移动端拇指热区：首屏引导 + 底部操作栏 + 语音坞 ===== */
+    .start-gate { display: none; }
+    .thumb-bar { display: none; }
+    .voice-dock { display: none; }
+
+    @media (max-width: 820px), (pointer: coarse) {
+      body.gate-active .start-gate { display: block; }
+      body.thumb-ready .thumb-bar { display: flex; }
+
+      .start-gate {
+        position: fixed; z-index: 31;
+        left: calc(12px + var(--safe-left));
+        right: calc(12px + var(--safe-right));
+        bottom: calc(16px + var(--safe-bottom));
+        padding: 16px;
+        border-radius: 20px;
+        background: rgba(7, 20, 38, .88);
+        border: 1px solid rgba(116, 168, 232, .2);
+        backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+        box-shadow: 0 24px 70px rgba(0,0,0,.55);
+      }
+      .start-gate .gate-title { font-size: 14px; font-weight: 700; color: #dcecff; margin: 0 0 6px; }
+      .start-gate .gate-sub { font-size: 12px; line-height: 1.6; color: var(--muted); margin: 0 0 14px; }
+      #heroStart {
+        width: 100%; min-height: 58px; border-radius: 16px; font-size: 17px; font-weight: 800;
+        background: linear-gradient(135deg, #2f7fe0, #1f9ec9); color: #04101f;
+        border: 1px solid rgba(140, 210, 250, .28);
+        box-shadow: 0 10px 30px rgba(31, 120, 200, .35);
+      }
+      #heroStart:disabled { opacity: .65; }
+      .gate-manual {
+        width: 100%; margin-top: 8px; min-height: 44px; border: 0; background: transparent;
+        color: #8fb4dd; font-size: 12px; text-decoration: underline;
+      }
+      .gate-error {
+        display: none; margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+        border: 1px solid rgba(224,138,154,.3); background: rgba(150,58,78,.14);
+        color: #efc3cb; font-size: 12px; line-height: 1.6;
+      }
+      .gate-error.show { display: block; }
+      #gateSettingsBtn { margin-top: 2px; }
+
+      .thumb-bar {
+        position: fixed; z-index: 30; left: 0; right: 0;
+        bottom: 0; padding: 8px 10px calc(8px + var(--safe-bottom));
+        background: linear-gradient(to top, rgba(4,9,20,.97) 62%, rgba(4,9,20,0));
+        flex-direction: column; gap: 0;
+      }
+      .thumb-row {
+        display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain;
+        padding: 4px 2px 2px; scrollbar-width: none;
+      }
+      .thumb-row::-webkit-scrollbar { display: none; }
+      .thumb-btn {
+        flex: 0 0 auto; min-width: 56px; min-height: 48px; padding: 8px 14px;
+        border-radius: 14px; font-size: 12px; line-height: 1.25; white-space: nowrap;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: rgba(13, 29, 54, .86); border: 1px solid rgba(120,170,230,.2); color: #cfe0f7;
+      }
+      .thumb-btn .tb-ico { display:block; font-size: 15px; line-height:1; margin-bottom:3px; }
+      .thumb-btn.active { border-color: rgba(95,184,232,.75); background: rgba(47,127,224,.34); color: #e6f2ff; }
+      .thumb-btn.camera-off { border-color: rgba(224,138,154,.4); color: #f0c2cb; }
+      .thumb-sep { flex: 0 0 1px; align-self: stretch; background: rgba(120,170,230,.16); margin: 6px 2px; }
+
+      .voice-dock {
+        position: fixed; z-index: 32; left: calc(10px + var(--safe-left)); right: calc(10px + var(--safe-right));
+        bottom: calc(80px + var(--safe-bottom));
+        padding: 12px; border-radius: 16px;
+        background: rgba(7, 20, 38, .95); border: 1px solid rgba(95,184,232,.28);
+        backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+        box-shadow: 0 18px 50px rgba(0,0,0,.5);
+      }
+      .voice-dock.show { display: block; }
+      .voice-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+      .voice-title { font-size: 12px; font-weight: 700; color: #9fc9ee; }
+      .voice-close { min-width:44px; min-height:44px; border:0; background:transparent; color:var(--muted); font-size:18px; cursor:pointer; }
+      .voice-transcript { min-height: 34px; font-size: 12px; line-height:1.55; color: #cfe0f7; margin: 0 0 8px; }
+      .voice-transcript .interim { color: #7e96b8; }
+      .voice-form { display:flex; gap:8px; }
+      .voice-form input {
+        flex:1; min-width:0; min-height:44px; border-radius:12px; padding: 0 12px; font-size:13px;
+        background: rgba(12,28,52,.8); border:1px solid rgba(120,170,230,.22); color: #e4f0ff;
+      }
+      .voice-form input:focus { outline:2px solid rgba(95,184,232,.55); outline-offset:1px; }
+      .voice-form button { min-height:44px; padding: 0 16px; }
+    }
+    @media (min-width: 821px) and (pointer: fine) {
+      .start-gate, .thumb-bar { display: none !important; }
+      .voice-dock:not(.show) { display: none !important; }
+      .voice-dock.show {
+        display: block; left: 50%; right: auto; bottom: 24px;
+        width: min(560px, calc(100vw - 32px)); transform: translateX(-50%);
+      }
     }
   </style>
 </head>
-<body>
+<body class="gate-active">
   <div id="scene" aria-label="手势交互三维粒子画布"></div>
 
   <header class="topbar">
@@ -200,7 +314,7 @@
   </header>
 
   <aside class="panel" aria-label="粒子控制台">
-    <h2>交互控制台</h2>
+    <h2>交互控制台 <button id="panelClose" class="panel-close" type="button" aria-label="收起控制台">×</button></h2>
 
     <section class="section">
       <div class="section-title">摄像头 <small id="cameraState">未开启</small></div>
@@ -214,6 +328,16 @@
         <div class="status-line" style="margin-top:7px;"><span>手势延迟</span><span id="latency">-- ms</span></div>
       </div>
       <div id="cameraError" class="camera-error" role="alert"></div>
+      <div id="settingsGuide" class="settings-guide">
+        <strong style="color:#cfe0f7">浏览器权限设置步骤：</strong>
+        <ol>
+          <li>点击地址栏左侧的锁形（或“网站设置”）图标。</li>
+          <li>找到“摄像头”权限，选择“允许”。</li>
+          <li>回到本页，点击“重试摄像头”。</li>
+        </ol>
+        <p style="margin:6px 0 0">若仍无法使用，可先用底部按钮、滑杆或语音指令控制粒子；也可检查系统隐私设置中是否允许浏览器访问摄像头。</p>
+      </div>
+      <button id="openSettings" class="ghost-link" type="button" hidden>查看权限设置步骤</button>
       <p class="hint">手机端默认调用前置摄像头；建议使用 Chrome / Edge / Safari 最新版，并在 HTTPS 或 localhost 下打开。权限可随时在地址栏撤回。</p>
     </section>
 
@@ -235,12 +359,20 @@
     </section>
 
     <section class="section">
-      <div class="section-title">视觉参数</div>
+      <div class="section-title">视觉参数 <small id="paletteMode">默认深蓝模式</small></div>
       <div class="color-row">
-        <input id="primaryColor" type="color" value="#67e8f9" aria-label="主粒子颜色" />
-        <input id="secondaryColor" type="color" value="#8b5cf6" aria-label="辅助粒子颜色" />
+        <input id="primaryColor" type="color" value="#5fa8e6" aria-label="主粒子颜色" />
+        <input id="secondaryColor" type="color" value="#33578f" aria-label="辅助粒子颜色" />
         <span class="color-name">主色 / 辅色</span>
       </div>
+      <div class="swatch-row" id="paletteSwatches">
+        <button class="swatch-btn active" type="button" data-palette="deep"><span class="swatch-dots"><i style="background:#5fa8e6"></i><i style="background:#33578f"></i></span>深蓝</button>
+        <button class="swatch-btn" type="button" data-palette="cyan"><span class="swatch-dots"><i style="background:#5fc7e8"></i><i style="background:#2f6fa8"></i></span>青蓝</button>
+        <button class="swatch-btn" type="button" data-palette="ice"><span class="swatch-dots"><i style="background:#dcecff"></i><i style="background:#6f93c4"></i></span>冷白</button>
+        <button class="swatch-btn" type="button" data-palette="indigo"><span class="swatch-dots"><i style="background:#8a97f0"></i><i style="background:#3a4494"></i></span>靛蓝</button>
+        <button class="swatch-btn" type="button" id="paletteReset">恢复默认</button>
+      </div>
+      <p class="palette-note" id="paletteNote">默认深蓝模式：粒子限定深蓝、钢蓝、青蓝与冷白的明暗层次；烟花仅使用蓝、青、冷白和少量靛蓝。拖动颜色选择器可切换为自定义颜色。</p>
       <div class="row">
         <label for="countRange">数量</label>
         <input id="countRange" type="range" min="1000" max="5000" step="250" value="3000" />
@@ -253,8 +385,8 @@
       </div>
       <div class="row">
         <label for="bloomRange">辉光</label>
-        <input id="bloomRange" type="range" min="0" max="2.2" step="0.05" value="0.9" />
-        <output id="bloomValue">0.90</output>
+        <input id="bloomRange" type="range" min="0" max="2.2" step="0.05" value="0.38" />
+        <output id="bloomValue">0.38</output>
       </div>
       <label class="switch" style="margin-top:4px;">
         <input id="bloomToggle" type="checkbox" checked />
@@ -265,11 +397,51 @@
     <section class="section">
       <div class="section-title">操作提示</div>
       <p class="hint">
-        双手张开：粒子扩散并放大；双手握拳：粒子聚合收缩。移动手掌可旋转视角。未开启摄像头时，可拖动画面旋转、滚轮缩放，或使用“扩散”滑杆。
+        手机端可直接使用底部拇指栏：切换模板、烟花、暂停、粒子数量、颜色、语音、镜头与摄像头；也可以说“放烟花”“粒子多一点”“切换爱心”等指令，或用语音坞中的文本指令。双手张开 / 握拳仍可控制聚合与扩散，未开启摄像头时可拖动、滚轮或双指缩放。
       </p>
-      <p class="privacy">隐私说明：视频不会上传、录制或发送到任何服务器；MediaPipe 模型与 Three.js 库从公共 CDN 加载。</p>
+      <p class="privacy">隐私说明：视频不会上传、录制或发送到任何服务器；MediaPipe 模型与 Three.js 库从公共 CDN 加载。语音识别由浏览器内置能力处理，页面不保存录音；不支持时请改用底部按钮或文本指令。</p>
     </section>
   </aside>
+
+  <div id="startGate" class="start-gate" aria-label="摄像头启动">
+    <p class="gate-title">手势粒子系统</p>
+    <p class="gate-sub">点击下方按钮并在系统弹窗中允许摄像头；所有视频仅在本机处理。拒绝后仍可用底部按钮、滑杆、语音或文本指令控制。</p>
+    <button id="heroStart" class="primary" type="button">开启摄像头</button>
+    <button id="manualEnter" class="gate-manual" type="button">暂不开摄像头，先用手动 / 语音模式体验</button>
+    <div id="gateError" class="gate-error" role="alert"></div>
+    <button id="gateSettingsBtn" class="ghost-link" type="button" hidden>查看权限设置步骤</button>
+  </div>
+
+  <nav id="thumbBar" class="thumb-bar" aria-label="移动端底部操作栏">
+    <div class="thumb-row">
+      <button id="tbPrev" class="thumb-btn" type="button" aria-label="上一个模板"><span class="tb-ico">‹</span>上一个</button>
+      <button id="tbNext" class="thumb-btn" type="button" aria-label="下一个模板"><span class="tb-ico">›</span>下一个</button>
+      <span class="thumb-sep" aria-hidden="true"></span>
+      <button id="tbFireworks" class="thumb-btn" type="button" aria-label="烟花绽放"><span class="tb-ico">✦</span>烟花绽放</button>
+      <button id="tbPause" class="thumb-btn" type="button" aria-pressed="false"><span class="tb-ico">⏸</span><span class="tb-label">暂停</span></button>
+      <span class="thumb-sep" aria-hidden="true"></span>
+      <button id="tbMinus" class="thumb-btn" type="button" aria-label="减少粒子"><span class="tb-ico">−</span>粒子减</button>
+      <button id="tbPlus" class="thumb-btn" type="button" aria-label="增加粒子"><span class="tb-ico">＋</span>粒子增</button>
+      <button id="tbColor" class="thumb-btn" type="button"><span class="tb-ico">●</span>颜色</button>
+      <span class="thumb-sep" aria-hidden="true"></span>
+      <button id="tbVoice" class="thumb-btn" type="button" aria-pressed="false"><span class="tb-ico">🎤</span><span class="tb-label">语音</span></button>
+      <button id="tbFlip" class="thumb-btn" type="button"><span class="tb-ico">⇄</span>切镜头</button>
+      <button id="tbCamera" class="thumb-btn camera-off" type="button"><span class="tb-ico">⏻</span><span class="tb-label">关摄像头</span></button>
+      <button id="tbMore" class="thumb-btn" type="button" aria-pressed="false"><span class="tb-ico">☰</span>控制台</button>
+    </div>
+  </nav>
+
+  <div id="voiceDock" class="voice-dock" aria-label="语音与文本指令">
+    <div class="voice-head">
+      <span class="voice-title" id="voiceTitle">语音指令</span>
+      <button id="voiceClose" class="voice-close" type="button" aria-label="关闭语音面板">×</button>
+    </div>
+    <p class="voice-transcript" id="voiceTranscript">点击麦克风开始说话，例如“放烟花”“粒子多一点”“切换爱心”“颜色青色”。也可直接输入文字指令。</p>
+    <form id="voiceForm" class="voice-form" autocomplete="off">
+      <input id="voiceText" type="text" placeholder="输入指令，如：暂停 / 烟花 / 蓝色" aria-label="文本指令输入" />
+      <button class="primary" type="submit">发送</button>
+    </form>
+  </div>
 
   <video id="cameraPreview" muted playsinline autoplay></video>
   <div id="toast" role="status"></div>
@@ -281,7 +453,7 @@
         const loading = document.getElementById('loading');
         if (!loading) return;
         loading.classList.remove('hide');
-        loading.innerHTML = '<div style="max-width:520px;padding:24px"><div style="font-size:18px;font-weight:800;color:#67e8f9;margin-bottom:10px">无法启动 3D 粒子场景</div><div style="color:#9db4d0;line-height:1.7;font-size:13px">' + message + '</div></div>';
+        loading.innerHTML = '<div style="max-width:520px;padding:24px"><div style="font-size:18px;font-weight:800;color:#7fc4f0;margin-bottom:10px">无法启动 3D 粒子场景</div><div style="color:#93a8c6;line-height:1.7;font-size:13px">' + message + '</div></div>';
       }
       window.addEventListener('error', function (event) {
         const message = String(event?.message || event?.error?.message || '');
@@ -330,13 +502,43 @@
       loading: $('loading'), loadingText: $('loadingText'), toast: $('toast'),
       startCamera: $('startCamera'), flipCamera: $('flipCamera'), fullscreen: $('fullscreen'), cameraState: $('cameraState'),
       cameraStatus: $('cameraStatus'), cameraDot: $('cameraDot'), fps: $('fps'), latency: $('latency'),
-      cameraError: $('cameraError'),
+      cameraError: $('cameraError'), openSettings: $('openSettings'), settingsGuide: $('settingsGuide'),
       presetGrid: $('presetGrid'), modelFile: $('modelFile'), modelHint: $('modelHint'), resetModel: $('resetModel'),
       primaryColor: $('primaryColor'), secondaryColor: $('secondaryColor'),
+      paletteMode: $('paletteMode'), paletteNote: $('paletteNote'), paletteSwatches: $('paletteSwatches'), paletteReset: $('paletteReset'),
       countRange: $('countRange'), countValue: $('countValue'), spreadRange: $('spreadRange'), spreadValue: $('spreadValue'),
       bloomRange: $('bloomRange'), bloomValue: $('bloomValue'), bloomToggle: $('bloomToggle'),
-      video: $('cameraPreview')
+      video: $('cameraPreview'),
+      startGate: $('startGate'), heroStart: $('heroStart'), manualEnter: $('manualEnter'),
+      gateError: $('gateError'), gateSettingsBtn: $('gateSettingsBtn'),
+      thumbBar: $('thumbBar'), tbPrev: $('tbPrev'), tbNext: $('tbNext'), tbFireworks: $('tbFireworks'),
+      tbPause: $('tbPause'), tbMinus: $('tbMinus'), tbPlus: $('tbPlus'), tbColor: $('tbColor'),
+      tbVoice: $('tbVoice'), tbFlip: $('tbFlip'), tbCamera: $('tbCamera'), tbMore: $('tbMore'), panelClose: $('panelClose'),
+      voiceDock: $('voiceDock'), voiceTitle: $('voiceTitle'), voiceTranscript: $('voiceTranscript'),
+      voiceForm: $('voiceForm'), voiceText: $('voiceText'), voiceClose: $('voiceClose')
     };
+
+    // 克制的深蓝冷色系列：深蓝 / 钢蓝 / 青蓝 / 冷白 / 少量靛蓝
+    const COLD_PALETTES = [
+      { id: 'deep',   name: '深蓝', a: '#5fa8e6', b: '#33578f' },
+      { id: 'cyan',   name: '青蓝', a: '#5fc7e8', b: '#2f6fa8' },
+      { id: 'ice',    name: '冷白', a: '#dcecff', b: '#6f93c4' },
+      { id: 'indigo', name: '靛蓝', a: '#8a97f0', b: '#3a4494' }
+    ];
+    // 每个预设仅做轻微色相/明度区分，主要靠形状、密度与大小表达
+    const SHAPE_PALETTES = {
+      heart:   ['#86c2f0', '#4a78c4', '#d8e9ff'].map((c) => new THREE.Color(c)),
+      flower:  ['#5fc7e8', '#3d74c4', '#c4e9ff'].map((c) => new THREE.Color(c)),
+      saturn:  ['#e2eeff', '#7fa2d6', '#3c5a96'].map((c) => new THREE.Color(c)),
+      buddha:  ['#9db4ec', '#5a6fc0', '#d3e0ff'].map((c) => new THREE.Color(c)),
+      custom:  ['#7fb2e8', '#436aae', '#cfe2ff'].map((c) => new THREE.Color(c))
+    };
+    const FIREWORK_TINTS = [
+      { color: new THREE.Color('#3b82f6'), weight: 0.38 }, // 蓝
+      { color: new THREE.Color('#56c8f0'), weight: 0.28 }, // 青蓝
+      { color: new THREE.Color('#dcecff'), weight: 0.22 }, // 冷白
+      { color: new THREE.Color('#5b5fd0'), weight: 0.12 }  // 少量靛蓝
+    ];
 
     let toastTimer = 0;
     function toast(message, duration = 3600) {
@@ -353,16 +555,23 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 0.92;
+    renderer.setClearColor(0x040914, 1);
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x040914);
     const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
     camera.position.set(0, 0.15, 4.35);
 
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), lowPower ? 0.55 : 0.9, 0.58, 0.12);
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      lowPower ? 0.28 : 0.38,
+      0.34,
+      0.3
+    );
     bloomPass.enabled = !lowPower;
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
@@ -393,9 +602,9 @@
         varying vec3 vColor;
         void main() {
           float d = length(gl_PointCoord - vec2(0.5));
-          float alpha = smoothstep(0.5, 0.04, d) * 0.82;
+          float alpha = smoothstep(0.5, 0.04, d) * 0.46;
           float core = smoothstep(0.18, 0.0, d);
-          gl_FragColor = vec4(vColor * (1.0 + core * 0.85), alpha);
+          gl_FragColor = vec4(vColor * (1.0 + core * 0.26), alpha);
         }
       `
     });
@@ -540,7 +749,7 @@
     ui.countRange.value = initialCount;
     ui.countValue.textContent = initialCount;
     ui.bloomToggle.checked = !lowPower;
-    ui.bloomRange.value = lowPower ? '0.55' : ui.bloomRange.value;
+    ui.bloomRange.value = lowPower ? '0.3' : ui.bloomRange.value;
     ui.bloomValue.textContent = Number(ui.bloomRange.value).toFixed(2);
 
     function parsePointCloud(text) {
@@ -616,6 +825,9 @@
       facingMode: 'user',
       colorA: new THREE.Color(ui.primaryColor.value),
       colorB: new THREE.Color(ui.secondaryColor.value),
+      customColors: false,
+      paletteIndex: 0,
+      paused: false,
       bloom: !lowPower,
       bloomStrength: Number(ui.bloomRange.value),
       targetRotationY: 0,
@@ -638,11 +850,31 @@
       if (!geometry) return;
       const colors = geometry.attributes.aColor.array;
       const tmp = new THREE.Color();
+      const useShapePalette = !state.customColors;
+      const palette = useShapePalette ? (SHAPE_PALETTES[state.shape] || SHAPE_PALETTES.heart) : null;
       for (let i = 0; i < MAX_PARTICLES; i++) {
-        tmp.copy(state.colorA).lerp(state.colorB, colorMix[i]);
-        colors[i * 3] = tmp.r;
-        colors[i * 3 + 1] = tmp.g;
-        colors[i * 3 + 2] = tmp.b;
+        const t = colorMix[i];
+        if (state.shape === 'fireworks' && useShapePalette) {
+          // 烟花：蓝 / 青 / 冷白 / 少量靛蓝，按权重随机
+          let acc = 0;
+          let chosen = FIREWORK_TINTS[0].color;
+          for (const item of FIREWORK_TINTS) {
+            acc += item.weight;
+            if (t <= acc) { chosen = item.color; break; }
+          }
+          tmp.copy(chosen);
+        } else if (palette && palette.length >= 2) {
+          const scaled = t * (palette.length - 1);
+          const idx = Math.min(palette.length - 2, Math.floor(scaled));
+          tmp.copy(palette[idx]).lerp(palette[idx + 1], scaled - idx);
+        } else {
+          tmp.copy(state.colorA).lerp(state.colorB, t);
+        }
+        // 确定性的轻微明暗层次，避免逐帧闪烁
+        const shade = 0.86 + ((i * 37) % 13) / 13 * 0.14;
+        colors[i * 3] = tmp.r * shade;
+        colors[i * 3 + 1] = tmp.g * shade;
+        colors[i * 3 + 2] = tmp.b * shade;
       }
       geometry.attributes.aColor.needsUpdate = true;
     }
@@ -666,7 +898,7 @@
           positions[i * 3 + 1] = targetPositions[i * 3 + 1];
           positions[i * 3 + 2] = targetPositions[i * 3 + 2];
         }
-        sizes[i] = 0.62 + Math.random() * 0.95;
+        sizes[i] = 0.42 + Math.random() * 0.62;
       }
 
       const nextGeometry = new THREE.BufferGeometry();
@@ -693,6 +925,7 @@
       document.querySelectorAll('#presetGrid button').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.shape === name);
       });
+      updateParticleColors();
       ui.modelHint.textContent = '自定义模型会在本地采样顶点生成粒子；推荐使用自包含 GLB。';
     }
 
@@ -772,12 +1005,16 @@
     });
 
     ui.primaryColor.addEventListener('input', () => {
+      state.customColors = true;
       state.colorA.set(ui.primaryColor.value);
       updateParticleColors();
+      updatePaletteMode();
     });
     ui.secondaryColor.addEventListener('input', () => {
+      state.customColors = true;
       state.colorB.set(ui.secondaryColor.value);
       updateParticleColors();
+      updatePaletteMode();
     });
 
     let countTimer = 0;
@@ -850,6 +1087,292 @@
     });
     ui.resetModel.addEventListener('click', () => setShape('heart'));
 
+    // ---------- 移动端拇指栏 / 冷色板 / 语音与文本指令 ----------
+    const SHAPE_ORDER = ['heart', 'flower', 'saturn', 'buddha', 'fireworks'];
+    const SHAPE_NAMES = { heart: '爱心', flower: '花朵', saturn: '土星', buddha: '佛像', fireworks: '烟花' };
+
+    function updatePaletteMode() {
+      if (!ui.paletteMode) return;
+      if (state.customColors) {
+        ui.paletteMode.textContent = '自定义冷色';
+        ui.paletteNote.textContent = '当前为手动选择的颜色；点击“恢复默认”回到克制的深蓝模式。';
+      } else {
+        ui.paletteMode.textContent = '默认深蓝模式';
+        ui.paletteNote.textContent = '默认深蓝模式：粒子限定深蓝、钢蓝、青蓝与冷白的明暗层次；烟花仅使用蓝、青、冷白和少量靛蓝。拖动颜色选择器可切换为自定义颜色。';
+      }
+      ui.paletteSwatches.querySelectorAll('.swatch-btn[data-palette]').forEach((btn) => {
+        btn.classList.toggle('active', !state.customColors && btn.dataset.palette === COLD_PALETTES[state.paletteIndex].id);
+      });
+    }
+
+    function applyColdPalette(index, announce = true) {
+      const nextIndex = (index + COLD_PALETTES.length) % COLD_PALETTES.length;
+      const palette = COLD_PALETTES[nextIndex];
+      state.paletteIndex = nextIndex;
+      state.customColors = false;
+      state.colorA.set(palette.a);
+      state.colorB.set(palette.b);
+      ui.primaryColor.value = palette.a;
+      ui.secondaryColor.value = palette.b;
+      updateParticleColors();
+      updatePaletteMode();
+      if (announce) toast(`已切换到${palette.name}色板（默认深蓝模式）。`);
+    }
+
+    function changeCount(delta) {
+      const next = clamp(state.count + delta, 1000, MAX_PARTICLES);
+      state.count = next;
+      ui.countRange.value = next;
+      ui.countValue.textContent = next;
+      rebuildParticles();
+    }
+
+    function setPaused(paused) {
+      state.paused = paused;
+      ui.tbPause.classList.toggle('active', paused);
+      ui.tbPause.setAttribute('aria-pressed', String(paused));
+      ui.tbPause.querySelector('.tb-label').textContent = paused ? '继续' : '暂停';
+      toast(paused ? '已暂停粒子动画，点“继续”恢复。' : '已继续播放。');
+    }
+
+    function setSpreadPercent(value) {
+      const v = clamp(Math.round(value), 0, 100);
+      state.manualSpread = v / 100;
+      state.manualUntil = performance.now() + 5000;
+      ui.spreadRange.value = v;
+      ui.spreadValue.textContent = `${v}%`;
+    }
+
+    function triggerFireworks() {
+      setShape('fireworks');
+      const previous = state.manualSpread;
+      setSpreadPercent(82);
+      state.manualUntil = performance.now() + 2600;
+      setTimeout(() => {
+        if (!state.cameraOn || !state.handVisible) setSpreadPercent(previous * 100);
+      }, 1400);
+      toast('烟花绽放：蓝、青、冷白与少量靛蓝。');
+    }
+
+    function stepShape(direction) {
+      const idx = SHAPE_ORDER.indexOf(state.shape);
+      const next = SHAPE_ORDER[(idx + direction + SHAPE_ORDER.length) % SHAPE_ORDER.length];
+      setShape(next);
+      toast(`已切换到${SHAPE_NAMES[next]}。`);
+    }
+
+    function openConsole() {
+      document.body.classList.add('console-open');
+      if (typeof showVoiceDock === 'function') showVoiceDock(false);
+      ui.tbMore.classList.add('active');
+      ui.tbMore.setAttribute('aria-pressed', 'true');
+    }
+    function closeConsole() {
+      document.body.classList.remove('console-open');
+      ui.tbMore.classList.remove('active');
+      ui.tbMore.setAttribute('aria-pressed', 'false');
+    }
+
+    ui.paletteSwatches.addEventListener('click', (event) => {
+      const btn = event.target.closest('.swatch-btn[data-palette]');
+      if (!btn) return;
+      const idx = COLD_PALETTES.findIndex((p) => p.id === btn.dataset.palette);
+      if (idx >= 0) applyColdPalette(idx);
+    });
+    ui.paletteReset.addEventListener('click', () => applyColdPalette(0));
+
+    ui.tbPrev.addEventListener('click', () => stepShape(-1));
+    ui.tbNext.addEventListener('click', () => stepShape(1));
+    ui.tbFireworks.addEventListener('click', triggerFireworks);
+    ui.tbPause.addEventListener('click', () => setPaused(!state.paused));
+    ui.tbMinus.addEventListener('click', () => changeCount(-250));
+    ui.tbPlus.addEventListener('click', () => changeCount(250));
+    ui.tbColor.addEventListener('click', () => applyColdPalette(state.paletteIndex + 1));
+    ui.tbFlip.addEventListener('click', () => { if (state.cameraOn) flipCamera(); else toast('请先开启摄像头，再切换镜头。'); });
+    ui.tbCamera.addEventListener('click', () => { if (state.cameraOn) stopCamera(); else startCamera(); });
+    ui.tbMore.addEventListener('click', () => {
+      if (document.body.classList.contains('console-open')) closeConsole();
+      else openConsole();
+    });
+    ui.panelClose.addEventListener('click', closeConsole);
+
+    function dismissGate() {
+      document.body.classList.remove('gate-active');
+      document.body.classList.add('gate-dismissed', 'thumb-ready');
+      ui.startGate.classList.remove('show');
+      syncCameraButtons();
+    }
+
+    ui.heroStart.addEventListener('click', () => startCamera());
+    ui.manualEnter.addEventListener('click', () => {
+      dismissGate();
+      toast('可使用底部按钮、滑杆或语音控制；需要时再开启摄像头。');
+    });
+    ui.gateSettingsBtn.addEventListener('click', () => {
+      dismissGate();
+      openConsole();
+      ui.settingsGuide.classList.add('show');
+      ui.openSettings.hidden = false;
+      setTimeout(() => ui.settingsGuide.scrollIntoView({ behavior: 'smooth', block: 'center' }), 260);
+    });
+    ui.openSettings.addEventListener('click', () => {
+      ui.settingsGuide.classList.add('show');
+    });
+
+    // 语音 / 文本指令：Web Speech API 仅作可选兜底，不阻塞任何核心功能
+    let recognition = null;
+    let recognizing = false;
+    let voiceWanted = false;
+    let voiceFinalText = '';
+    const VoiceAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function setVoiceUI(listening, title) {
+      recognizing = listening;
+      ui.tbVoice.classList.toggle('active', listening);
+      ui.tbVoice.setAttribute('aria-pressed', String(listening));
+      const label = ui.tbVoice.querySelector('.tb-label');
+      if (label) label.textContent = listening ? '停止' : '语音';
+      if (title) ui.voiceTitle.textContent = title;
+    }
+    function showVoiceDock(show) {
+      ui.voiceDock.classList.toggle('show', show);
+    }
+
+    function runCommand(raw) {
+      const text = String(raw || '').trim().toLowerCase();
+      if (!text) return false;
+
+      if (/关闭摄像头|关掉摄像头|停止摄像头|结束摄像头/.test(text)) { stopCamera(); return true; }
+      if (/开启摄像头|打开摄像头|开始识别|启动摄像头|打开相机/.test(text)) { startCamera(); return true; }
+      if (/切换镜头|翻转镜头|换个镜头|切换摄像头|转换摄像头/.test(text)) {
+        if (state.cameraOn) flipCamera(); else toast('请先开启摄像头，再切换镜头。');
+        return true;
+      }
+      if (/暂停/.test(text)) { setPaused(true); return true; }
+      if (/继续|恢复播放|接着播放/.test(text)) { setPaused(false); return true; }
+      if (/烟花|绽放|放花|礼花/.test(text)) { triggerFireworks(); return true; }
+      if (/爱心|心形/.test(text)) { setShape('heart'); toast('已切换到爱心。'); return true; }
+      if (/花朵|花型|花瓣/.test(text)) { setShape('flower'); toast('已切换到花朵。'); return true; }
+      if (/土星/.test(text)) { setShape('saturn'); toast('已切换到土星。'); return true; }
+      if (/佛像|佛/.test(text)) { setShape('buddha'); toast('已切换到佛像。'); return true; }
+      if (/多一点|多些|增加粒子|粒子多|加多|多一些/.test(text)) { changeCount(250); toast(`粒子数已增加到 ${state.count}`); return true; }
+      if (/少一点|少些|减少粒子|粒子少|减少|少一些/.test(text)) { changeCount(-250); toast(`粒子数已减少到 ${state.count}`); return true; }
+      if (/蓝色|深蓝/.test(text)) { applyColdPalette(0); return true; }
+      if (/青色|青蓝|天蓝/.test(text)) { applyColdPalette(1); return true; }
+      if (/白色|冷白|雪白/.test(text)) { applyColdPalette(2); return true; }
+      if (/靛蓝|靛色|紫色/.test(text)) { applyColdPalette(3); return true; }
+      if (/扩散|张开|散开/.test(text)) { setSpreadPercent(100); toast('粒子已扩散。'); return true; }
+      if (/聚合|收缩|合拢|握紧/.test(text)) { setSpreadPercent(0); toast('粒子已聚合。'); return true; }
+      if (/全屏/.test(text)) { ui.fullscreen.click(); return true; }
+      if (/帮助|怎么用|操作说明|指令列表|不会用/.test(text)) {
+        openConsole();
+        toast('可切换模板、烟花、暂停、数量、颜色，也可以直接说指令。', 5200);
+        return true;
+      }
+      return false;
+    }
+
+    function initVoice() {
+      if (!VoiceAPI) {
+        ui.tbVoice.addEventListener('click', () => {
+          closeConsole();
+          showVoiceDock(true);
+          ui.voiceTitle.textContent = '语音不可用';
+          ui.voiceTranscript.textContent = '当前浏览器不支持 Web Speech 语音识别（推荐 Chrome / Edge）。可在下方输入文字指令，或使用底部按钮。';
+          toast('当前浏览器不支持语音识别，请使用底部按钮或文本指令。', 5200);
+        });
+        return;
+      }
+
+      recognition = new VoiceAPI();
+      recognition.lang = 'zh-CN';
+      recognition.interimResults = true;
+      recognition.continuous = true;
+
+      recognition.onstart = () => {
+        setVoiceUI(true, '正在聆听，请说指令');
+        showVoiceDock(true);
+        ui.voiceTranscript.textContent = '正在聆听… 例如“放烟花”“粒子多一点”“切换爱心”。';
+      };
+      recognition.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          const transcript = result[0]?.transcript || '';
+          if (result.isFinal) {
+            voiceFinalText += transcript;
+            const handled = runCommand(transcript);
+            if (!handled && transcript.trim()) {
+              toast(`未识别指令：“${transcript.trim()}”。可试“放烟花”“粒子多一点”“切换爱心”。`, 4600);
+            }
+          } else {
+            interim += transcript;
+          }
+        }
+        ui.voiceTranscript.textContent = (voiceFinalText + interim).trim() || '正在聆听…';
+      };
+      recognition.onerror = (event) => {
+        const error = event.error || '';
+        if (error === 'not-allowed' || error === 'service-not-allowed') {
+          ui.voiceTranscript.textContent = '麦克风权限被拒绝。请在地址栏允许麦克风，或改用底部按钮与文本指令。';
+          toast('麦克风权限被拒绝，可改用文本指令或底部按钮。', 5200);
+        } else if (error === 'network') {
+          ui.voiceTranscript.textContent = '语音识别需要联网，当前网络不可用；可改用文本指令或底部按钮。';
+          toast('语音识别网络不可用，已保留文本指令兜底。', 5200);
+        } else if (error === 'no-speech') {
+          ui.voiceTranscript.textContent = '没有听到语音，请再试一次，或在下方输入文字指令。';
+        } else if (error !== 'aborted') {
+          toast('语音识别出现问题，可改用文本指令或底部按钮。', 4200);
+        }
+      };
+      recognition.onend = () => {
+        setVoiceUI(false, '语音指令');
+        voiceWanted = false;
+      };
+
+      ui.tbVoice.addEventListener('click', () => {
+        if (recognizing) {
+          voiceWanted = false;
+          try { recognition.stop(); } catch (_) {}
+          setVoiceUI(false, '语音指令');
+          return;
+        }
+        voiceWanted = true;
+        voiceFinalText = '';
+        closeConsole();
+        showVoiceDock(true);
+        try {
+          recognition.start();
+        } catch (_) {
+          setVoiceUI(false, '语音指令');
+          toast('语音正在启动，请稍候再试。', 3200);
+        }
+      });
+    }
+
+    ui.voiceClose.addEventListener('click', () => {
+      showVoiceDock(false);
+      if (recognizing) {
+        voiceWanted = false;
+        try { recognition.stop(); } catch (_) {}
+        setVoiceUI(false, '语音指令');
+      }
+    });
+    ui.voiceForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = ui.voiceText.value.trim();
+      if (!value) return;
+      const handled = runCommand(value);
+      if (!handled) {
+        toast(`未识别指令：“${value}”。可试“放烟花”“粒子多一点”“切换爱心”。`, 4600);
+      }
+      ui.voiceText.value = '';
+      ui.voiceText.focus();
+    });
+
+    initVoice();
+    updatePaletteMode();
+
     // ---------- MediaPipe Hands（仅在用户开启摄像头时按需加载） ----------
     const MEDIAPIPE_HANDS_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js';
     const MEDIAPIPE_CAMERA_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js';
@@ -885,13 +1408,37 @@
       ui.cameraState.textContent = kind === 'live' ? '识别中' : (kind === 'error' ? '异常' : '未开启');
     }
 
-    function setCameraError(message) {
+    function setCameraError(message, denied = false) {
       ui.cameraError.textContent = message;
       ui.cameraError.classList.add('show');
+      if (ui.gateError) {
+        ui.gateError.textContent = message;
+        ui.gateError.classList.add('show');
+      }
+      if (ui.openSettings) ui.openSettings.hidden = !denied;
+      if (ui.gateSettingsBtn) ui.gateSettingsBtn.hidden = !denied;
     }
     function clearCameraError() {
       ui.cameraError.textContent = '';
       ui.cameraError.classList.remove('show');
+      if (ui.gateError) {
+        ui.gateError.textContent = '';
+        ui.gateError.classList.remove('show');
+      }
+      if (ui.openSettings) ui.openSettings.hidden = true;
+      if (ui.gateSettingsBtn) ui.gateSettingsBtn.hidden = true;
+    }
+
+    function syncCameraButtons() {
+      const on = state.cameraOn;
+      ui.startCamera.textContent = on ? '停止摄像头' : (ui.startCamera.dataset.retry === '1' ? '重试摄像头' : '开启摄像头');
+      ui.heroStart.textContent = on ? '停止摄像头' : (ui.heroStart.dataset.retry === '1' ? '重试摄像头' : '开启摄像头');
+      ui.flipCamera.hidden = !on;
+      if (ui.tbCamera) {
+        ui.tbCamera.classList.toggle('camera-off', !on);
+        const label = ui.tbCamera.querySelector('.tb-label');
+        if (label) label.textContent = on ? '关摄像头' : '开摄像头';
+      }
     }
     function cameraErrorMessage(error) {
       if (!navigator.mediaDevices?.getUserMedia ||
@@ -899,7 +1446,7 @@
         return '当前环境不是 HTTPS 或 localhost，浏览器禁止调用摄像头。请通过 GitHub Pages 或本地 HTTP 服务打开。';
       }
       if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
-        return '摄像头权限被拒绝。请点击浏览器地址栏的权限图标允许摄像头后重试；也可使用张力滑杆、单指旋转和双指缩放。';
+        return '摄像头权限被拒绝。请点击浏览器地址栏的权限图标允许摄像头后点“重试摄像头”；也可先用底部拇指栏、滑杆、语音或文本指令控制粒子。';
       }
       if (error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError') {
         return '未找到可用摄像头或当前镜头不满足约束。可切换镜头，或继续使用手动触屏控制。';
@@ -1010,17 +1557,19 @@
       clearCameraError();
       if (!navigator.mediaDevices?.getUserMedia) {
         const message = cameraErrorMessage(new Error('getUserMedia unavailable'));
-        setCameraError(message);
+        setCameraError(message, false);
         setCameraStatus('当前环境不支持摄像头', 'error');
         toast(message);
         return;
       }
 
       ui.startCamera.disabled = true;
+      ui.heroStart.disabled = true;
       ui.startCamera.textContent = '正在请求权限…';
+      ui.heroStart.textContent = '正在请求权限…';
       setCameraStatus('正在请求摄像头权限…', '');
       try {
-        await ensureHands();
+        // 必须在点击事件的同一用户手势调用栈内首先申请权限
         cameraStream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: state.facingMode },
@@ -1031,13 +1580,26 @@
         });
         ui.video.srcObject = cameraStream;
         await ui.video.play().catch(() => {});
-        await cameraUtils.start();
-        state.cameraOn = true;
         ui.video.classList.add('active');
-        ui.startCamera.textContent = '停止摄像头';
-        ui.flipCamera.hidden = false;
-        setCameraStatus('正在初始化手势模型…', 'live');
-        toast('摄像头已开启。请将双手完整放入画面。');
+        state.cameraOn = true;
+        ui.startCamera.dataset.retry = '0';
+        ui.heroStart.dataset.retry = '0';
+        dismissGate();
+        setCameraStatus('摄像头已开启，正在加载手势模型…', 'live');
+        toast('摄像头已开启。可使用底部拇指栏，或说“开启摄像头/关闭摄像头”。');
+
+        // 手势模型加载失败不影响摄像头预览与按钮/语音控制
+        try {
+          await ensureHands();
+          await cameraUtils.start();
+          setCameraStatus('已开启，等待双手入镜', 'live');
+        } catch (handsError) {
+          console.error(handsError);
+          const message = cameraErrorMessage(handsError);
+          setCameraError(message, false);
+          setCameraStatus('摄像头已开启（手势识别不可用）', 'error');
+          toast('手势识别组件加载失败，仍可用底部按钮、滑杆或语音控制。', 5200);
+        }
       } catch (err) {
         console.error(err);
         if (cameraStream) {
@@ -1047,13 +1609,18 @@
         state.cameraOn = false;
         ui.video.classList.remove('active');
         ui.flipCamera.hidden = true;
+        const denied = err?.name === 'NotAllowedError' || err?.name === 'SecurityError';
         const message = cameraErrorMessage(err);
-        setCameraError(message);
-        setCameraStatus(err?.name === 'NotAllowedError' ? '摄像头权限被拒绝' : '摄像头启动失败', 'error');
+        setCameraError(message, denied);
+        setCameraStatus(denied ? '摄像头权限被拒绝' : '摄像头启动失败', 'error');
+        ui.startCamera.dataset.retry = '1';
+        ui.heroStart.dataset.retry = '1';
+        syncCameraButtons();
         toast(message, 5200);
       } finally {
         ui.startCamera.disabled = false;
-        if (!state.cameraOn) ui.startCamera.textContent = '重试摄像头';
+        ui.heroStart.disabled = false;
+        if (!state.cameraOn) syncCameraButtons();
       }
     }
 
@@ -1065,9 +1632,11 @@
       ui.video.classList.remove('active');
       state.cameraOn = false;
       state.handVisible = false;
-      ui.startCamera.textContent = '开启摄像头';
+      ui.startCamera.dataset.retry = '0';
+      ui.heroStart.dataset.retry = '0';
       ui.flipCamera.hidden = true;
-      setCameraStatus('已停止，可使用滑杆/拖拽', '');
+      syncCameraButtons();
+      setCameraStatus('已停止，可使用滑杆/底部按钮/语音', '');
     }
 
     async function flipCamera() {
@@ -1103,6 +1672,10 @@
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
+      if (state.paused) {
+        composer.render();
+        return;
+      }
       const elapsed = clock.elapsedTime;
       particleMaterial.uniforms.uTime.value = elapsed;
 
@@ -1173,6 +1746,7 @@
     // 初始化
     targetPositions = generateShape(state.shape);
     rebuildParticles();
+    syncCameraButtons();
     animate();
     ui.loading.classList.add('hide');
     setTimeout(() => ui.loading.remove(), 600);
