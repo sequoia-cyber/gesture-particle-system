@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>手势交互 3D 粒子系统 · Three.js + MediaPipe</title>
+  <meta name="description" content="基于 Three.js 与 MediaPipe Hands 的实时手势交互 3D 粒子系统，支持心形、花朵、土星、佛像、烟花预设、颜色调节、Bloom 和 GLB 模型导入。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='18' fill='%23f6df86'/%3E%3Ccircle cx='32' cy='32' r='28' fill='none' stroke='%23f6df86' stroke-opacity='.35' stroke-width='4'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #0b0d0c;
+      --panel: rgba(18, 21, 19, .78);
+      --panel-border: rgba(246, 223, 134, .22);
+      --text: #f4f1e8;
+      --muted: #a9aaa2;
+      --accent: #f6df86;
+      --accent-2: #ff8a67;
+      --ok: #7ee2a8;
+      --warn: #ffc857;
+      --danger: #ff7a7a;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(246, 223, 134, .08), transparent 34%),
+        radial-gradient(circle at 80% 15%, rgba(255, 138, 103, .08), transparent 30%),
+        #0b0d0c;
+    }
+    #scene { position: fixed; inset: 0; }
+    #scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    .topbar {
+      position: fixed; z-index: 10; left: 22px; top: 18px; max-width: min(520px, calc(100vw - 44px));
+      pointer-events: none; text-shadow: 0 2px 18px rgba(0,0,0,.65);
+    }
+    .eyebrow { color: var(--accent); font-size: 12px; letter-spacing: .18em; font-weight: 700; margin-bottom: 6px; }
+    .topbar h1 { margin: 0; font-size: clamp(22px, 3.2vw, 38px); line-height: 1.08; letter-spacing: -.03em; }
+    .topbar p { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+
+    .panel {
+      position: fixed; z-index: 20; right: 18px; top: 18px; width: 330px; max-height: calc(100vh - 36px);
+      overflow-y: auto; padding: 18px; border: 1px solid var(--panel-border); border-radius: var(--radius);
+      background: var(--panel); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      box-shadow: 0 24px 80px rgba(0,0,0,.42);
+    }
+    .panel::-webkit-scrollbar { width: 7px; }
+    .panel::-webkit-scrollbar-thumb { background: rgba(246,223,134,.25); border-radius: 99px; }
+    .panel h2 { margin: 0 0 14px; font-size: 16px; letter-spacing: .01em; }
+    .section { padding: 14px 0; border-top: 1px solid rgba(255,255,255,.08); }
+    .section:first-of-type { border-top: 0; padding-top: 0; }
+    .section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 13px; font-weight: 700; color: #e8e2cf; }
+    .section-title small { color: var(--muted); font-weight: 500; font-size: 11px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .grid.two { grid-template-columns: repeat(2, 1fr); }
+    button, .file-label {
+      appearance: none; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.055); color: var(--text);
+      border-radius: 12px; padding: 10px 9px; font-size: 12px; line-height: 1.2; cursor: pointer; transition: .16s ease;
+      user-select: none;
+    }
+    button:hover, .file-label:hover { border-color: rgba(246,223,134,.55); background: rgba(246,223,134,.1); transform: translateY(-1px); }
+    button.active { border-color: var(--accent); background: rgba(246,223,134,.18); color: #fff6cf; box-shadow: inset 0 0 0 1px rgba(246,223,134,.18); }
+    button.primary { background: linear-gradient(135deg, #f6df86, #e8bf55); border-color: transparent; color: #17140a; font-weight: 800; }
+    button.primary:hover { filter: brightness(1.06); }
+    button.danger { color: #ffd1d1; }
+    .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+    .row label { flex: 0 0 74px; color: var(--muted); font-size: 12px; }
+    .row output { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; font-size: 12px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    input[type="color"] { width: 42px; height: 32px; padding: 2px; border: 1px solid rgba(255,255,255,.16); border-radius: 10px; background: rgba(255,255,255,.06); cursor: pointer; }
+    .color-row { display: flex; align-items: center; gap: 10px; }
+    .color-row .color-name { font-size: 12px; color: var(--muted); }
+    .switch { position: relative; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 12px; color: var(--muted); }
+    .switch input { position: absolute; opacity: 0; pointer-events: none; }
+    .switch .track { width: 38px; height: 22px; border-radius: 999px; background: rgba(255,255,255,.14); transition: .18s; }
+    .switch .track::after { content: ""; display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: #fff; transition: .18s; }
+    .switch input:checked + .track { background: var(--accent); }
+    .switch input:checked + .track::after { transform: translateX(16px); background: #1b1708; }
+    .file-label { display: block; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    input[type="file"] { display: none; }
+    .status-card { margin-top: 10px; padding: 11px 12px; border-radius: 13px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.08); font-size: 12px; line-height: 1.55; }
+    .status-line { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #777; margin-right: 6px; box-shadow: 0 0 0 3px rgba(119,119,119,.12); }
+    .status-dot.live { background: var(--ok); box-shadow: 0 0 0 3px rgba(126,226,168,.14); }
+    .status-dot.error { background: var(--danger); box-shadow: 0 0 0 3px rgba(255,122,122,.14); }
+    .hint { color: var(--muted); font-size: 11px; line-height: 1.65; margin: 9px 0 0; }
+    .privacy { color: #858a82; font-size: 11px; line-height: 1.6; margin-top: 10px; }
+
+    #cameraPreview {
+      position: fixed; z-index: 15; right: 18px; bottom: 18px; width: 176px; aspect-ratio: 4/3; object-fit: cover;
+      border-radius: 14px; border: 1px solid rgba(246,223,134,.28); box-shadow: 0 18px 50px rgba(0,0,0,.42);
+      transform: scaleX(-1); opacity: 0; pointer-events: none; transition: opacity .2s; background: #111;
+    }
+    #cameraPreview.active { opacity: 1; }
+
+    #toast {
+      position: fixed; z-index: 50; left: 50%; bottom: 28px; transform: translate(-50%, 18px);
+      max-width: min(560px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 13px;
+      background: rgba(20,22,19,.92); border: 1px solid rgba(246,223,134,.32); color: #fff7d6;
+      font-size: 13px; line-height: 1.55; opacity: 0; pointer-events: none; transition: .22s; box-shadow: 0 18px 60px rgba(0,0,0,.45);
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+    #loading {
+      position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #0b0d0c;
+      transition: opacity .45s; text-align: center; padding: 24px;
+    }
+    #loading.hide { opacity: 0; pointer-events: none; }
+    .spinner { width: 42px; height: 42px; margin: 0 auto 16px; border-radius: 50%; border: 3px solid rgba(246,223,134,.2); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 820px) {
+      .topbar { left: 14px; top: 14px; max-width: calc(100vw - 28px); }
+      .topbar p { display: none; }
+      .panel { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 47vh; padding: 14px; }
+      #cameraPreview { left: 12px; right: auto; bottom: calc(47vh + 24px); width: 112px; }
+      .grid { grid-template-columns: repeat(5, 1fr); }
+      .grid.two { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div id="scene" aria-label="手势交互三维粒子画布"></div>
+
+  <header class="topbar">
+    <div class="eyebrow">THREE.JS × MEDIAPIPE HANDS</div>
+    <h1>手势交互 3D 粒子系统</h1>
+    <p>开启摄像头后，双手开合可控制粒子聚合、扩散与缩放；也可用滑杆、拖拽和鼠标继续体验。所有视频处理均在本机浏览器完成。</p>
+  </header>
+
+  <aside class="panel" aria-label="粒子控制台">
+    <h2>交互控制台</h2>
+
+    <section class="section">
+      <div class="section-title">摄像头 <small id="cameraState">未开启</small></div>
+      <div class="grid two">
+        <button id="startCamera" class="primary" type="button">开启摄像头</button>
+        <button id="fullscreen" type="button">全屏</button>
+      </div>
+      <div class="status-card">
+        <div class="status-line"><span><i id="cameraDot" class="status-dot"></i><span id="cameraStatus">等待摄像头授权</span></span><span id="fps">-- FPS</span></div>
+        <div class="status-line" style="margin-top:7px;"><span>手势延迟</span><span id="latency">-- ms</span></div>
+      </div>
+      <p class="hint">建议使用 Chrome / Edge / Safari 最新版，并在 HTTPS 或 localhost 下打开。摄像头权限可随时在浏览器地址栏撤回。</p>
+    </section>
+
+    <section class="section">
+      <div class="section-title">粒子模板 <small>点击切换</small></div>
+      <div class="grid" id="presetGrid">
+        <button class="active" data-shape="heart" type="button">爱心</button>
+        <button data-shape="flower" type="button">花朵</button>
+        <button data-shape="saturn" type="button">土星</button>
+        <button data-shape="buddha" type="button">佛像</button>
+        <button data-shape="fireworks" type="button">烟花</button>
+      </div>
+      <div class="grid two" style="margin-top:8px;">
+        <label class="file-label" for="modelFile" title="导入 GLB/GLTF 模型并采样顶点">导入 GLB/GLTF</label>
+        <input id="modelFile" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" />
+        <button id="resetModel" type="button">恢复预设</button>
+      </div>
+      <p class="hint" id="modelHint">自定义模型会在本地采样顶点生成粒子；推荐使用自包含 GLB。</p>
+    </section>
+
+    <section class="section">
+      <div class="section-title">视觉参数</div>
+      <div class="color-row">
+        <input id="primaryColor" type="color" value="#f6df86" aria-label="主粒子颜色" />
+        <input id="secondaryColor" type="color" value="#ff7a59" aria-label="辅助粒子颜色" />
+        <span class="color-name">主色 / 辅色</span>
+      </div>
+      <div class="row">
+        <label for="countRange">数量</label>
+        <input id="countRange" type="range" min="1000" max="5000" step="250" value="3000" />
+        <output id="countValue">3000</output>
+      </div>
+      <div class="row">
+        <label for="spreadRange">扩散</label>
+        <input id="spreadRange" type="range" min="0" max="100" step="1" value="35" />
+        <output id="spreadValue">35%</output>
+      </div>
+      <div class="row">
+        <label for="bloomRange">辉光</label>
+        <input id="bloomRange" type="range" min="0" max="2.2" step="0.05" value="0.9" />
+        <output id="bloomValue">0.90</output>
+      </div>
+      <label class="switch" style="margin-top:4px;">
+        <input id="bloomToggle" type="checkbox" checked />
+        <span class="track"></span><span>启用 Bloom 后期辉光</span>
+      </label>
+    </section>
+
+    <section class="section">
+      <div class="section-title">操作提示</div>
+      <p class="hint">
+        双手张开：粒子扩散并放大；双手握拳：粒子聚合收缩。移动手掌可旋转视角。未开启摄像头时，可拖动画面旋转、滚轮缩放，或使用“扩散”滑杆。
+      </p>
+      <p class="privacy">隐私说明：视频不会上传、录制或发送到任何服务器；MediaPipe 模型与 Three.js 库从公共 CDN 加载。</p>
+    </section>
+  </aside>
+
+  <video id="cameraPreview" muted playsinline autoplay></video>
+  <div id="toast" role="status"></div>
+  <div id="loading"><div><div class="spinner"></div><div id="loadingText">正在加载 Three.js 与手势识别模型…</div></div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const MAX_PARTICLES = 5000;
+    const $ = (id) => document.getElementById(id);
+    const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+    const damp = (current, target, lambda, dt) => current + (target - current) * (1 - Math.exp(-lambda * dt));
+
+    const ui = {
+      loading: $('loading'), loadingText: $('loadingText'), toast: $('toast'),
+      startCamera: $('startCamera'), fullscreen: $('fullscreen'), cameraState: $('cameraState'),
+      cameraStatus: $('cameraStatus'), cameraDot: $('cameraDot'), fps: $('fps'), latency: $('latency'),
+      presetGrid: $('presetGrid'), modelFile: $('modelFile'), modelHint: $('modelHint'), resetModel: $('resetModel'),
+      primaryColor: $('primaryColor'), secondaryColor: $('secondaryColor'),
+      countRange: $('countRange'), countValue: $('countValue'), spreadRange: $('spreadRange'), spreadValue: $('spreadValue'),
+      bloomRange: $('bloomRange'), bloomValue: $('bloomValue'), bloomToggle: $('bloomToggle'),
+      video: $('cameraPreview')
+    };
+
+    let toastTimer = 0;
+    function toast(message, duration = 3600) {
+      ui.toast.textContent = message;
+      ui.toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => ui.toast.classList.remove('show'), duration);
+    }
+
+    // ---------- Three.js 基础场景 ----------
+    const container = $('scene');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0.15, 4.35);
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.9, 0.58, 0.12);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    const particleMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.75) },
+        uTime: { value: 0 }
+      },
+      vertexShader: `
+        attribute float aSize;
+        attribute vec3 aColor;
+        varying vec3 vColor;
+        uniform float uPixelRatio;
+        uniform float uTime;
+        void main() {
+          vColor = aColor;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          float pulse = 0.92 + 0.08 * sin(uTime * 2.0 + position.x * 3.0 + position.y * 2.0);
+          gl_PointSize = aSize * uPixelRatio * (178.0 / max(0.1, -mvPosition.z)) * pulse;
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          float alpha = smoothstep(0.5, 0.04, d) * 0.82;
+          float core = smoothstep(0.18, 0.0, d);
+          gl_FragColor = vec4(vColor * (1.0 + core * 0.85), alpha);
+        }
+      `
+    });
+
+    let points = null;
+    let geometry = null;
+    let targetPositions = new Float32Array(MAX_PARTICLES * 3);
+    const dispersionDir = new Float32Array(MAX_PARTICLES * 3);
+    const dispersionAmount = new Float32Array(MAX_PARTICLES);
+    const colorMix = new Float32Array(MAX_PARTICLES);
+
+    function randomDirection(target = new THREE.Vector3()) {
+      const z = Math.random() * 2 - 1;
+      const angle = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(1 - z * z);
+      return target.set(r * Math.cos(angle), r * Math.sin(angle), z);
+    }
+
+    function normalizePoints(raw, radius = 1.42) {
+      const box = new THREE.Box3().setFromArray(raw);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const scale = radius * 2 / maxDim;
+      const out = new Float32Array(raw.length);
+      for (let i = 0; i < raw.length; i += 3) {
+        out[i] = (raw[i] - center.x) * scale;
+        out[i + 1] = (raw[i + 1] - center.y) * scale;
+        out[i + 2] = (raw[i + 2] - center.z) * scale;
+      }
+      return out;
+    }
+
+    function addEllipsoid(arr, center, scale, count, rotZ = 0, rotX = 0) {
+      const euler = new THREE.Euler(rotX, 0, rotZ);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < count; i++) {
+        randomDirection(v).multiplyScalar(Math.cbrt(Math.random()));
+        v.set(v.x * scale.x, v.y * scale.y, v.z * scale.z).applyEuler(euler).add(center);
+        arr.push(v.x, v.y, v.z);
+      }
+    }
+
+    function generateShape(name) {
+      const raw = [];
+      const push = (x, y, z) => raw.push(x, y, z);
+
+      if (name === 'heart') {
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+          const t = Math.random() * Math.PI * 2;
+          const hx = 16 * Math.pow(Math.sin(t), 3);
+          const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+          const thickness = (Math.random() - 0.5) * 0.42 * (0.55 + 0.45 * Math.abs(Math.sin(t)));
+          push(hx / 17, hy / 17, thickness);
+        }
+      } else if (name === 'flower') {
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+          if (i < MAX_PARTICLES * 0.82) {
+            const theta = Math.random() * Math.PI * 2;
+            const petal = Math.abs(Math.cos(5 * theta));
+            const r = Math.sqrt(Math.random()) * (0.24 + 0.82 * petal);
+            push(r * Math.cos(theta), r * Math.sin(theta), (Math.random() - 0.5) * 0.12);
+          } else {
+            const v = randomDirection(new THREE.Vector3()).multiplyScalar(0.2 * Math.cbrt(Math.random()));
+            push(v.x, v.y, v.z);
+          }
+        }
+      } else if (name === 'saturn') {
+        const euler = new THREE.Euler(1.12, 0.18, 0.08);
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+          if (i < MAX_PARTICLES * 0.68) {
+            const v = randomDirection(new THREE.Vector3()).multiplyScalar(0.62 * (0.92 + Math.random() * 0.08));
+            v.applyEuler(euler);
+            push(v.x, v.y, v.z);
+          } else {
+            const theta = Math.random() * Math.PI * 2;
+            const r = 0.84 + Math.random() * 0.72;
+            const v = new THREE.Vector3(r * Math.cos(theta), r * Math.sin(theta), (Math.random() - 0.5) * 0.035).applyEuler(euler);
+            push(v.x, v.y, v.z);
+          }
+        }
+      } else if (name === 'buddha') {
+        addEllipsoid(raw, new THREE.Vector3(0, 0.58, 0), new THREE.Vector3(0.2, 0.23, 0.2), Math.floor(MAX_PARTICLES * .17));
+        addEllipsoid(raw, new THREE.Vector3(0, -0.08, 0), new THREE.Vector3(0.46, 0.56, 0.31), Math.floor(MAX_PARTICLES * .40));
+        addEllipsoid(raw, new THREE.Vector3(0, -0.58, 0), new THREE.Vector3(0.7, 0.16, 0.39), Math.floor(MAX_PARTICLES * .2));
+        addEllipsoid(raw, new THREE.Vector3(-0.43, -0.13, 0.02), new THREE.Vector3(0.14, 0.34, 0.14), Math.floor(MAX_PARTICLES * .1), 0, -0.32);
+        addEllipsoid(raw, new THREE.Vector3(0.43, -0.13, 0.02), new THREE.Vector3(0.14, 0.34, 0.14), Math.floor(MAX_PARTICLES * .1), 0, 0.32);
+        addEllipsoid(raw, new THREE.Vector3(0, 0.84, 0), new THREE.Vector3(0.08, 0.11, 0.08), MAX_PARTICLES - raw.length / 3);
+      } else if (name === 'fireworks') {
+        const centers = [
+          [-0.78, 0.34, 0], [0.72, 0.48, -0.08], [0.02, 0.78, 0.08],
+          [-0.48, -0.34, 0.18], [0.56, -0.28, -0.16]
+        ];
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+          const c = centers[i % centers.length];
+          const dir = randomDirection(new THREE.Vector3());
+          const speed = 0.48 + Math.random() * 0.72;
+          push(
+            c[0] + dir.x * speed,
+            c[1] + dir.y * speed - Math.random() * 0.24,
+            c[2] + dir.z * speed
+          );
+        }
+      } else {
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+          const v = randomDirection(new THREE.Vector3()).multiplyScalar(1.35 * Math.cbrt(Math.random()));
+          push(v.x, v.y, v.z);
+        }
+      }
+      return normalizePoints(raw);
+    }
+
+    function generateCustomModel(object3D) {
+      object3D.updateMatrixWorld(true);
+      const vertices = [];
+      const v = new THREE.Vector3();
+      object3D.traverse((child) => {
+        if (!child.isMesh || !child.geometry) return;
+        const position = child.geometry.attributes.position;
+        const index = child.geometry.index;
+        if (!position) return;
+        for (let i = 0; i < position.count; i++) {
+          const sourceIndex = index ? index.getX(i) : i;
+          v.fromBufferAttribute(position, sourceIndex).applyMatrix4(child.matrixWorld);
+          vertices.push(v.x, v.y, v.z);
+        }
+      });
+      if (vertices.length < 9) throw new Error('模型中没有可采样的顶点。');
+
+      const out = new Float32Array(MAX_PARTICLES * 3);
+      const vertexCount = vertices.length / 3;
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        const source = Math.floor(Math.random() * vertexCount) * 3;
+        out[i * 3] = vertices[source];
+        out[i * 3 + 1] = vertices[source + 1];
+        out[i * 3 + 2] = vertices[source + 2];
+      }
+      return normalizePoints(out, 1.38);
+    }
+
+    const state = {
+      shape: 'heart',
+      count: Number(ui.countRange.value),
+      spread: 0.35,
+      manualSpread: 0.35,
+      handOpenness: 0.35,
+      handX: 0,
+      cameraOn: false,
+      handVisible: false,
+      colorA: new THREE.Color(ui.primaryColor.value),
+      colorB: new THREE.Color(ui.secondaryColor.value),
+      bloom: true,
+      bloomStrength: Number(ui.bloomRange.value),
+      targetRotationY: 0,
+      pointerX: 0,
+      dragging: false,
+      lastPointerX: 0,
+      rotationVelocity: 0
+    };
+
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const dir = randomDirection(new THREE.Vector3());
+      dispersionDir[i * 3] = dir.x;
+      dispersionDir[i * 3 + 1] = dir.y;
+      dispersionDir[i * 3 + 2] = dir.z;
+      dispersionAmount[i] = 0.28 + Math.random() * 0.9;
+      colorMix[i] = Math.random();
+    }
+
+    function updateParticleColors() {
+      if (!geometry) return;
+      const colors = geometry.attributes.aColor.array;
+      const tmp = new THREE.Color();
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        tmp.copy(state.colorA).lerp(state.colorB, colorMix[i]);
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+      }
+      geometry.attributes.aColor.needsUpdate = true;
+    }
+
+    function rebuildParticles() {
+      const oldPositions = geometry ? geometry.attributes.position.array : null;
+      const oldCount = state.count;
+      state.count = Number(ui.countRange.value);
+
+      const positions = new Float32Array(MAX_PARTICLES * 3);
+      const colors = new Float32Array(MAX_PARTICLES * 3);
+      const sizes = new Float32Array(MAX_PARTICLES);
+
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        if (oldPositions && i < oldCount) {
+          positions[i * 3] = oldPositions[i * 3];
+          positions[i * 3 + 1] = oldPositions[i * 3 + 1];
+          positions[i * 3 + 2] = oldPositions[i * 3 + 2];
+        } else {
+          positions[i * 3] = targetPositions[i * 3];
+          positions[i * 3 + 1] = targetPositions[i * 3 + 1];
+          positions[i * 3 + 2] = targetPositions[i * 3 + 2];
+        }
+        sizes[i] = 0.62 + Math.random() * 0.95;
+      }
+
+      const nextGeometry = new THREE.BufferGeometry();
+      nextGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      nextGeometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+      nextGeometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+      nextGeometry.setDrawRange(0, state.count);
+
+      if (points) {
+        points.geometry.dispose();
+        points.geometry = nextGeometry;
+      } else {
+        geometry = nextGeometry;
+        points = new THREE.Points(geometry, particleMaterial);
+        scene.add(points);
+      }
+      geometry = nextGeometry;
+      updateParticleColors();
+    }
+
+    function setShape(name) {
+      state.shape = name;
+      targetPositions = generateShape(name);
+      document.querySelectorAll('#presetGrid button').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.shape === name);
+      });
+      ui.modelHint.textContent = '自定义模型会在本地采样顶点生成粒子；推荐使用自包含 GLB。';
+    }
+
+    // ---------- 鼠标 / 触摸降级交互 ----------
+    const pointer = { x: 0, y: 0, downX: 0, downY: 0, lastX: 0, lastY: 0 };
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      state.dragging = true;
+      pointer.downX = pointer.lastX = e.clientX;
+      pointer.downY = pointer.lastY = e.clientY;
+      renderer.domElement.setPointerCapture?.(e.pointerId);
+    });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      if (state.dragging) {
+        const dx = e.clientX - pointer.lastX;
+        const dy = e.clientY - pointer.lastY;
+        state.rotationVelocity = dx * 0.0016;
+        points.rotation.y += dx * 0.004;
+        points.rotation.x = clamp(points.rotation.x + dy * 0.0025, -0.8, 0.8);
+        pointer.lastX = e.clientX;
+        pointer.lastY = e.clientY;
+      }
+    });
+    window.addEventListener('pointerup', () => { state.dragging = false; });
+    renderer.domElement.addEventListener('wheel', (e) => {
+      camera.position.z = clamp(camera.position.z + e.deltaY * 0.002, 2.6, 7.2);
+    }, { passive: true });
+
+    // ---------- UI 事件 ----------
+    ui.presetGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-shape]');
+      if (btn) setShape(btn.dataset.shape);
+    });
+
+    ui.primaryColor.addEventListener('input', () => {
+      state.colorA.set(ui.primaryColor.value);
+      updateParticleColors();
+    });
+    ui.secondaryColor.addEventListener('input', () => {
+      state.colorB.set(ui.secondaryColor.value);
+      updateParticleColors();
+    });
+
+    let countTimer = 0;
+    ui.countRange.addEventListener('input', () => {
+      ui.countValue.textContent = ui.countRange.value;
+      clearTimeout(countTimer);
+      countTimer = setTimeout(rebuildParticles, 120);
+    });
+
+    ui.spreadRange.addEventListener('input', () => {
+      state.manualSpread = Number(ui.spreadRange.value) / 100;
+      ui.spreadValue.textContent = `${ui.spreadRange.value}%`;
+    });
+
+    ui.bloomToggle.addEventListener('change', () => {
+      state.bloom = ui.bloomToggle.checked;
+      bloomPass.enabled = state.bloom;
+    });
+    ui.bloomRange.addEventListener('input', () => {
+      state.bloomStrength = Number(ui.bloomRange.value);
+      bloomPass.strength = state.bloomStrength;
+      ui.bloomValue.textContent = state.bloomStrength.toFixed(2);
+    });
+
+    ui.fullscreen.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch (err) { toast('当前浏览器不支持全屏模式。'); }
+    });
+
+    const gltfLoader = new GLTFLoader();
+    ui.modelFile.addEventListener('change', async () => {
+      const file = ui.modelFile.files?.[0];
+      if (!file) return;
+      if (file.size > 40 * 1024 * 1024) {
+        toast('模型超过 40MB，建议使用压缩后的 GLB。');
+        ui.modelFile.value = '';
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      ui.modelHint.textContent = `正在解析 ${file.name} …`;
+      try {
+        const gltf = await gltfLoader.loadAsync(url);
+        targetPositions = generateCustomModel(gltf.scene);
+        state.shape = 'custom';
+        document.querySelectorAll('#presetGrid button').forEach((btn) => btn.classList.remove('active'));
+        ui.modelHint.textContent = `已导入 ${file.name}，并采样为 ${MAX_PARTICLES.toLocaleString()} 个粒子。`;
+        toast('自定义模型粒子已生成。');
+      } catch (err) {
+        console.error(err);
+        ui.modelHint.textContent = '模型解析失败，请确认是自包含 GLB/GLTF，且没有使用未打包的外部贴图。';
+        toast('模型导入失败：' + (err.message || '文件格式或资源不完整'));
+      } finally {
+        URL.revokeObjectURL(url);
+        ui.modelFile.value = '';
+      }
+    });
+    ui.resetModel.addEventListener('click', () => setShape('heart'));
+
+    // ---------- MediaPipe Hands ----------
+    let hands = null;
+    let cameraUtils = null;
+    let cameraStream = null;
+    let inferStart = 0;
+    let lastFpsTime = performance.now();
+    let frameCount = 0;
+
+    function setCameraStatus(text, kind = '') {
+      ui.cameraStatus.textContent = text;
+      ui.cameraDot.className = `status-dot ${kind}`;
+      ui.cameraState.textContent = kind === 'live' ? '识别中' : (kind === 'error' ? '异常' : '未开启');
+    }
+
+    function distance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+    }
+
+    function handOpenness(lm) {
+      const wrist = lm[0];
+      const palm = distance(wrist, lm[9]) || 0.0001;
+      const tips = [4, 8, 12, 16, 20];
+      let total = 0;
+      for (const tipIndex of tips) total += distance(wrist, lm[tipIndex]) / palm;
+      return clamp((total / tips.length - 1.04) / 0.86, 0, 1);
+    }
+
+    function onResults(results) {
+      if (!state.cameraOn) return;
+      inferStart = inferStart || performance.now();
+      const latency = performance.now() - inferStart;
+      inferStart = 0;
+      if (Number.isFinite(latency) && latency > 0) ui.latency.textContent = `${Math.round(latency)} ms`;
+
+      const landmarks = results.multiHandLandmarks || [];
+      if (!landmarks.length) {
+        state.handVisible = false;
+        setCameraStatus('已开启，等待双手入镜', 'live');
+        return;
+      }
+
+      state.handVisible = true;
+      let openness = 0;
+      let x = 0;
+      for (const hand of landmarks) {
+        openness += handOpenness(hand);
+        x += hand[9].x;
+      }
+      openness /= landmarks.length;
+      x /= landmarks.length;
+      state.handOpenness = openness;
+      state.handX = clamp((1 - x) * 2 - 1, -1, 1);
+      setCameraStatus(`${landmarks.length} 只手识别中 · 开合 ${Math.round(openness * 100)}%`, 'live');
+    }
+
+    async function ensureHands() {
+      if (hands) return;
+      if (typeof window.Hands !== 'function') {
+        throw new Error('手势识别库未加载，请检查网络后刷新。');
+      }
+      hands = new window.Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+      });
+      hands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 0,
+        minDetectionConfidence: 0.62,
+        minTrackingConfidence: 0.52,
+        selfieMode: false
+      });
+      hands.onResults(onResults);
+      if (typeof window.Camera !== 'function') {
+        throw new Error('摄像头工具未加载，请检查网络后刷新。');
+      }
+      cameraUtils = new window.Camera(ui.video, {
+        onFrame: async () => {
+          inferStart = performance.now();
+          await hands.send({ image: ui.video });
+        },
+        width: 1280,
+        height: 720
+      });
+    }
+
+    ui.startCamera.addEventListener('click', async () => {
+      if (state.cameraOn) {
+        try { cameraUtils?.stop?.(); } catch (_) {}
+        cameraStream?.getTracks().forEach((track) => track.stop());
+        cameraStream = null;
+        ui.video.srcObject = null;
+        ui.video.classList.remove('active');
+        state.cameraOn = false;
+        state.handVisible = false;
+        ui.startCamera.textContent = '开启摄像头';
+        setCameraStatus('已停止，可使用滑杆/拖拽', '');
+        return;
+      }
+
+      ui.startCamera.disabled = true;
+      setCameraStatus('正在请求摄像头权限…', '');
+      try {
+        await ensureHands();
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        ui.video.srcObject = cameraStream;
+        await ui.video.play().catch(() => {});
+        await cameraUtils.start();
+        state.cameraOn = true;
+        ui.video.classList.add('active');
+        ui.startCamera.textContent = '停止摄像头';
+        setCameraStatus('正在初始化手势模型…', 'live');
+        toast('摄像头已开启。请将双手完整放入画面。');
+      } catch (err) {
+        console.error(err);
+        state.cameraOn = false;
+        ui.video.classList.remove('active');
+        setCameraStatus(err.name === 'NotAllowedError' ? '摄像头权限被拒绝' : '摄像头启动失败', 'error');
+        toast(err.message || '无法启动摄像头。可继续使用鼠标、触摸和滑杆体验。');
+      } finally {
+        ui.startCamera.disabled = false;
+      }
+    });
+
+    // ---------- 动画循环 ----------
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+      particleMaterial.uniforms.uTime.value = elapsed;
+
+      const targetSpread = state.cameraOn && state.handVisible ? state.handOpenness : state.manualSpread;
+      state.spread = damp(state.spread, targetSpread, 7.5, dt);
+      const pointCount = state.count;
+      const positionArray = geometry.attributes.position.array;
+
+      for (let i = 0; i < pointCount; i++) {
+        const i3 = i * 3;
+        const wave = 0.018 * Math.sin(elapsed * 1.4 + i * 0.017);
+        const amount = dispersionAmount[i] * state.spread;
+        const targetX = targetPositions[i3] + dispersionDir[i3] * amount + wave;
+        const targetY = targetPositions[i3 + 1] + dispersionDir[i3 + 1] * amount;
+        const targetZ = targetPositions[i3 + 2] + dispersionDir[i3 + 2] * amount;
+        positionArray[i3] = damp(positionArray[i3], targetX, 8, dt);
+        positionArray[i3 + 1] = damp(positionArray[i3 + 1], targetY, 8, dt);
+        positionArray[i3 + 2] = damp(positionArray[i3 + 2], targetZ, 8, dt);
+      }
+      geometry.attributes.position.needsUpdate = true;
+
+      const scale = 0.76 + state.spread * 0.46;
+      points.scale.setScalar(damp(points.scale.x, scale, 6, dt));
+
+      if (state.cameraOn && state.handVisible) {
+        state.targetRotationY = state.handX * 0.85;
+      } else if (!state.dragging) {
+        state.targetRotationY = pointer.x * 0.28;
+        points.rotation.y += state.rotationVelocity;
+        state.rotationVelocity *= Math.exp(-5 * dt);
+      }
+      points.rotation.y = damp(points.rotation.y, state.targetRotationY, 3.2, dt);
+
+      composer.render();
+
+      frameCount++;
+      const now = performance.now();
+      if (now - lastFpsTime >= 600) {
+        const fps = Math.round(frameCount * 1000 / (now - lastFpsTime));
+        ui.fps.textContent = `${fps} FPS`;
+        frameCount = 0;
+        lastFpsTime = now;
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      bloomPass.setSize(w, h);
+      particleMaterial.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio || 1, 1.75);
+    });
+
+    // 初始化
+    targetPositions = generateShape(state.shape);
+    rebuildParticles();
+    animate();
+    ui.loading.classList.add('hide');
+    setTimeout(() => ui.loading.remove(), 600);
+
+    // 若 CDN 或 WebGL 初始化失败，给出可操作提示。
+    window.addEventListener('error', (event) => {
+      if (!ui.loading.isConnected) return;
+      ui.loadingText.textContent = '初始化失败：请确认网络可访问 CDN，且浏览器支持 WebGL。';
+      console.error(event.error || event.message);
+    });
+  </script>
+</body>
+</html>
