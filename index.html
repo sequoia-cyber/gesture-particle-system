@@ -201,10 +201,30 @@
 
   <video id="cameraPreview" muted playsinline autoplay></video>
   <div id="toast" role="status"></div>
-  <div id="loading"><div><div class="spinner"></div><div id="loadingText">正在加载 Three.js 与手势识别模型…</div></div></div>
+  <div id="loading"><div><div class="spinner"></div><div id="loadingText">正在加载 Three.js 粒子场景…</div></div></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <script>
+    (function () {
+      function showFatal(message) {
+        const loading = document.getElementById('loading');
+        if (!loading) return;
+        loading.classList.remove('hide');
+        loading.innerHTML = '<div style="max-width:520px;padding:24px"><div style="font-size:18px;font-weight:800;color:#f6df86;margin-bottom:10px">无法启动 3D 粒子场景</div><div style="color:#b9bcb2;line-height:1.7;font-size:13px">' + message + '</div></div>';
+      }
+      window.addEventListener('error', function (event) {
+        const message = String(event?.message || event?.error?.message || '');
+        if (/WebGL|Error creating WebGL context/i.test(message)) {
+          showFatal('当前浏览器或运行环境未提供可用的 WebGL 上下文。请使用最新版 Chrome、Edge 或 Safari，并确认硬件加速已开启；云端无头浏览器通常无法渲染。');
+        }
+      });
+      window.addEventListener('unhandledrejection', function (event) {
+        const message = String(event?.reason?.message || event?.reason || '');
+        if (/WebGL|Error creating WebGL context/i.test(message)) {
+          showFatal('当前浏览器或运行环境未提供可用的 WebGL 上下文。请使用最新版 Chrome、Edge 或 Safari，并确认硬件加速已开启。');
+        }
+      });
+    })();
+  </script>
 
   <script type="importmap">
   {
@@ -626,13 +646,34 @@
     });
     ui.resetModel.addEventListener('click', () => setShape('heart'));
 
-    // ---------- MediaPipe Hands ----------
+    // ---------- MediaPipe Hands（仅在用户开启摄像头时按需加载） ----------
+    const MEDIAPIPE_HANDS_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js';
+    const MEDIAPIPE_CAMERA_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js';
     let hands = null;
     let cameraUtils = null;
     let cameraStream = null;
     let inferStart = 0;
     let lastFpsTime = performance.now();
     let frameCount = 0;
+
+    function loadExternalScript(src) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector(`script[src="${src}"]`);
+        if (existing) {
+          if (existing.dataset.loaded === 'true') resolve();
+          else existing.addEventListener('load', resolve, { once: true });
+          existing.addEventListener('error', () => reject(new Error(`脚本加载失败：${src}`)), { once: true });
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = src;
+        script.crossOrigin = 'anonymous';
+        script.async = true;
+        script.onload = () => { script.dataset.loaded = 'true'; resolve(); };
+        script.onerror = () => reject(new Error(`脚本加载失败：${src}`));
+        document.head.appendChild(script);
+      });
+    }
 
     function setCameraStatus(text, kind = '') {
       ui.cameraStatus.textContent = text;
@@ -682,10 +723,21 @@
     }
 
     async function ensureHands() {
-      if (hands) return;
+      if (hands && window.Camera) return;
+
       if (typeof window.Hands !== 'function') {
-        throw new Error('手势识别库未加载，请检查网络后刷新。');
+        await loadExternalScript(MEDIAPIPE_HANDS_URL);
       }
+      if (typeof window.Camera !== 'function') {
+        await loadExternalScript(MEDIAPIPE_CAMERA_URL);
+      }
+      if (typeof window.Hands !== 'function') {
+        throw new Error('手势识别库加载失败，请检查网络后重试。');
+      }
+      if (typeof window.Camera !== 'function') {
+        throw new Error('摄像头工具加载失败，请检查网络后重试。');
+      }
+
       hands = new window.Hands({
         locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
       });
@@ -697,9 +749,6 @@
         selfieMode: false
       });
       hands.onResults(onResults);
-      if (typeof window.Camera !== 'function') {
-        throw new Error('摄像头工具未加载，请检查网络后刷新。');
-      }
       cameraUtils = new window.Camera(ui.video, {
         onFrame: async () => {
           inferStart = performance.now();
@@ -821,7 +870,7 @@
 
     // 若 CDN 或 WebGL 初始化失败，给出可操作提示。
     window.addEventListener('error', (event) => {
-      if (!ui.loading.isConnected) return;
+      if (!ui.loading.isConnected || !ui.loadingText) return;
       ui.loadingText.textContent = '初始化失败：请确认网络可访问 CDN，且浏览器支持 WebGL。';
       console.error(event.error || event.message);
     });
